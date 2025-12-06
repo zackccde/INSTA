@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SocialApp - Réseau Social</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        const { Heart, MessageCircle, Send, Search, Plus, Home, Film, User, Bell, Mail, MoreVertical, X, Camera, Edit2, Trash2, Users } = lucide;
+
+        const SocialApp = () => {
+          const [currentUser, setCurrentUser] = useState(null);
+          const [users, setUsers] = useState([]);
+          const [posts, setPosts] = useState([]);
+          const [stories, setStories] = useState([]);
+          const [reels, setReels] = useState([]);
+          const [conversations, setConversations] = useState([]);
+          const [notifications, setNotifications] = useState([]);
+          const [activeTab, setActiveTab] = useState('home');
+          const [showAuthModal, setShowAuthModal] = useState(true);
+          const [showCreatePost, setShowCreatePost] = useState(false);
+          const [showNotifications, setShowNotifications] = useState(false);
+          const [showDMNotifications, setShowDMNotifications] = useState(false);
+          const [authMode, setAuthMode] = useState('login');
+          const [selectedConversation, setSelectedConversation] = useState(null);
+          const [searchQuery, setSearchQuery] = useState('');
+          const [showEditProfile, setShowEditProfile] = useState(false);
+          const [showEditPost, setShowEditPost] = useState(null);
+          const [showCreateGroup, setShowCreateGroup] = useState(false);
+
+          useEffect(() => {
+            const savedUser = localStorage.getItem('currentUser');
+            const savedUsers = localStorage.getItem('users');
+            const savedPosts = localStorage.getItem('posts');
+            const savedStories = localStorage.getItem('stories');
+            const savedReels = localStorage.getItem('reels');
+            const savedConvos = localStorage.getItem('conversations');
+            const savedNotifs = localStorage.getItem('notifications');
+
+            if (savedUser) {
+              setCurrentUser(JSON.parse(savedUser));
+              setShowAuthModal(false);
+            }
+            if (savedUsers) setUsers(JSON.parse(savedUsers));
+            if (savedPosts) setPosts(JSON.parse(savedPosts));
+            if (savedStories) setStories(JSON.parse(savedStories));
+            if (savedReels) setReels(JSON.parse(savedReels));
+            if (savedConvos) setConversations(JSON.parse(savedConvos));
+            if (savedNotifs) setNotifications(JSON.parse(savedNotifs));
+          }, []);
+
+          useEffect(() => {
+            if (currentUser) localStorage.setItem('currentUser', JSON.stringify(currentUser));
+            localStorage.setItem('users', JSON.stringify(users));
+            localStorage.setItem('posts', JSON.stringify(posts));
+            localStorage.setItem('stories', JSON.stringify(stories));
+            localStorage.setItem('reels', JSON.stringify(reels));
+            localStorage.setItem('conversations', JSON.stringify(conversations));
+            localStorage.setItem('notifications', JSON.stringify(notifications));
+          }, [currentUser, users, posts, stories, reels, conversations, notifications]);
+
+          const handleAuth = (email, password, username, bio, photo) => {
+            if (authMode === 'signup') {
+              const newUser = {
+                id: Date.now().toString(),
+                email,
+                password,
+                username,
+                bio: bio || 'Nouveau sur le réseau',
+                photo: photo || '👤',
+                followers: [],
+                following: []
+              };
+              setUsers([...users, newUser]);
+              setCurrentUser(newUser);
+              setShowAuthModal(false);
+            } else {
+              const user = users.find(u => u.email === email && u.password === password);
+              if (user) {
+                setCurrentUser(user);
+                setShowAuthModal(false);
+              } else {
+                alert('Email ou mot de passe incorrect');
+              }
+            }
+          };
+
+          const handleCreatePost = (type, caption, mediaFiles) => {
+            const newPost = {
+              id: Date.now().toString(),
+              userId: currentUser.id,
+              username: currentUser.username,
+              userPhoto: currentUser.photo,
+              type,
+              caption,
+              media: mediaFiles,
+              likes: [],
+              comments: [],
+              timestamp: new Date().toISOString()
+            };
+
+            if (type === 'story') {
+              setStories([newPost, ...stories]);
+            } else if (type === 'reel') {
+              setReels([newPost, ...reels]);
+            } else {
+              setPosts([newPost, ...posts]);
+            }
+            setShowCreatePost(false);
+          };
+
+          const handleLike = (postId, postType) => {
+            const updateList = postType === 'reel' ? reels : posts;
+            const setList = postType === 'reel' ? setReels : setPosts;
+            
+            const updated = updateList.map(post => {
+              if (post.id === postId) {
+                const liked = post.likes.includes(currentUser.id);
+                const newLikes = liked 
+                  ? post.likes.filter(id => id !== currentUser.id)
+                  : [...post.likes, currentUser.id];
+                
+                if (!liked && post.userId !== currentUser.id) {
+                  addNotification(post.userId, 'like', `${currentUser.username} a aimé votre publication`);
+                }
+                
+                return { ...post, likes: newLikes };
+              }
+              return post;
+            });
+            setList(updated);
+          };
+
+          const handleComment = (postId, text, postType, parentId = null) => {
+            const updateList = postType === 'reel' ? reels : posts;
+            const setList = postType === 'reel' ? setReels : setPosts;
+            
+            const updated = updateList.map(post => {
+              if (post.id === postId) {
+                const newComment = {
+                  id: Date.now().toString(),
+                  userId: currentUser.id,
+                  username: currentUser.username,
+                  userPhoto: currentUser.photo,
+                  text,
+                  timestamp: new Date().toISOString(),
+                  parentId,
+                  replies: []
+                };
+                
+                if (post.userId !== currentUser.id) {
+                  addNotification(post.userId, 'comment', `${currentUser.username} a commenté votre publication`);
+                }
+                
+                if (parentId) {
+                  const updatedComments = post.comments.map(c => 
+                    c.id === parentId ? { ...c, replies: [...(c.replies || []), newComment] } : c
+                  );
+                  return { ...post, comments: updatedComments };
+                }
+                
+                return { ...post, comments: [...post.comments, newComment] };
+              }
+              return post;
+            });
+            setList(updated);
+          };
+
+          const handleFollow = (userId) => {
+            const updatedUsers = users.map(u => {
+              if (u.id === userId) {
+                const isFollowing = u.followers.includes(currentUser.id);
+                return {
+                  ...u,
+                  followers: isFollowing 
+                    ? u.followers.filter(id => id !== currentUser.id)
+                    : [...u.followers, currentUser.id]
+                };
+              }
+              if (u.id === currentUser.id) {
+                const isFollowing = u.following.includes(userId);
+                return {
+                  ...u,
+                  following: isFollowing
+                    ? u.following.filter(id => id !== userId)
+                    : [...u.following, userId]
+                };
+              }
+              return u;
+            });
+            
+            setUsers(updatedUsers);
+            setCurrentUser(updatedUsers.find(u => u.id === currentUser.id));
+            
+            const targetUser = users.find(u => u.id === userId);
+            if (!targetUser.followers.includes(currentUser.id)) {
+              addNotification(userId, 'follow', `${currentUser.username} a commencé à vous suivre`);
+            }
+          };
+
+          const addNotification = (userId, type, message) => {
+            const newNotif = {
+              id: Date.now().toString(),
+              userId,
+              type,
+              message,
+              timestamp: new Date().toISOString(),
+              read: false
+            };
+            setNotifications([newNotif, ...notifications]);
+          };
+
+          const sendMessage = (conversationId, text) => {
+            const updated = conversations.map(conv => {
+              if (conv.id === conversationId) {
+                const newMsg = {
+                  id: Date.now().toString(),
+                  senderId: currentUser.id,
+                  text,
+                  timestamp: new Date().toISOString(),
+                  seen: false
+                };
+                
+                conv.participants.forEach(participantId => {
+                  if (participantId !== currentUser.id) {
+                    addNotification(participantId, 'dm', `${currentUser.username} vous a envoyé un message`);
+                  }
+                });
+                
+                return { ...conv, messages: [...conv.messages, newMsg], lastMessage: new Date().toISOString() };
+              }
+              return conv;
+            });
+            setConversations(updated);
+          };
+
+          const markMessagesAsSeen = (conversationId) => {
+            const updated = conversations.map(conv => {
+              if (conv.id === conversationId) {
+                const updatedMessages = conv.messages.map(msg => 
+                  msg.senderId !== currentUser.id ? { ...msg, seen: true } : msg
+                );
+                return { ...conv, messages: updatedMessages };
+              }
+              return conv;
+            });
+            setConversations(updated);
+          };
+
+          const startConversation = (participantIds) => {
+            const existingConv = conversations.find(conv => 
+              conv.participants.length === participantIds.length + 1 &&
+              participantIds.every(id => conv.participants.includes(id)) &&
+              conv.participants.includes(currentUser.id)
+            );
+            
+            if (existingConv) {
+              setSelectedConversation(existingConv.id);
+              setActiveTab('messages');
+              return;
+            }
+            
+            const newConv = {
+              id: Date.now().toString(),
+              participants: [currentUser.id, ...participantIds],
+              messages: [],
+              lastMessage: new Date().toISOString(),
+              isGroup: participantIds.length > 1
+            };
+            setConversations([newConv, ...conversations]);
+            setSelectedConversation(newConv.id);
+            setActiveTab('messages');
+          };
+
+          const updateProfile = (bio, photo) => {
+            const updatedUser = { ...currentUser, bio, photo };
+            setCurrentUser(updatedUser);
+            setUsers(users.map(u => u.id === currentUser.id ? updatedUser : u));
+            setShowEditProfile(false);
+          };
+
+          const updatePost = (postId, newCaption) => {
+            setPosts(posts.map(p => p.id === postId ? { ...p, caption: newCaption } : p));
+            setReels(reels.map(r => r.id === postId ? { ...r, caption: newCaption } : r));
+            setShowEditPost(null);
+          };
+
+          const deletePost = (postId) => {
+            setPosts(posts.filter(p => p.id !== postId));
+            setReels(reels.filter(r => r.id !== postId));
+            setShowEditPost(null);
+          };
+
+          const filteredUsers = users.filter(u => 
+            u.id !== currentUser?.id && 
+            u.username.toLowerCase().includes(searchQuery.toLowerCase())
+          );
+
+          const userPosts = posts.filter(p => p.userId === currentUser?.id);
+          const userReels = reels.filter(r => r.userId === currentUser?.id);
+
+          const socialNotifs = notifications.filter(n => n.userId === currentUser?.id && n.type !== 'dm' && !n.read);
+          const dmNotifs = notifications.filter(n => n.userId === currentUser?.id && n.type === 'dm' && !n.read);
+
+          if (!currentUser) {
+            return <AuthModal mode={authMode} setMode={setAuthMode} onAuth={handleAuth} />;
+          }
+
+          return (
+            <div className="min-h-screen bg-black text-white">
+              <header className="fixed top-0 w-full bg-gradient-to-r from-purple-900 to-black border-b border-purple-800 z-50">
+                <div className="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+                  <h1 className="text-2xl font-bold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">SocialApp</h1>
+                  <div className="flex gap-4 items-center">
+                    <button onClick={() => setShowNotifications(!showNotifications)} className="relative">
+                      <Bell size={24} className="text-purple-300" />
+                      {socialNotifs.length > 0 && (
+                        <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">{socialNotifs.length}</span>
+                      )}
+                    </button>
+                    <button onClick={() => setShowDMNotifications(!showDMNotifications)} className="relative">
+                      <Mail size={24} className="text-purple-300" />
+                      {dmNotifs.length > 0 && (
+                        <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">{dmNotifs.length}</span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </header>
+
+              <div className="pt-20 pb-20 max-w-6xl mx-auto px-4">
+                {activeTab === 'home' && <HomeFeed posts={posts} onLike={handleLike} onComment={handleComment} currentUser={currentUser} showEditPost={showEditPost} setShowEditPost={setShowEditPost} updatePost={updatePost} deletePost={deletePost} />}
+                {activeTab === 'reels' && <ReelsFeed reels={reels} onLike={handleLike} onComment={handleComment} currentUser={currentUser} showEditPost={showEditPost} setShowEditPost={setShowEditPost} updatePost={updatePost} deletePost={deletePost} />}
+                {activeTab === 'search' && <SearchTab users={filteredUsers} searchQuery={searchQuery} setSearchQuery={setSearchQuery} onFollow={handleFollow} currentUser={currentUser} startConversation={startConversation} />}
+                {activeTab === 'messages' && <MessagesTab conversations={conversations} currentUser={currentUser} users={users} selectedConversation={selectedConversation} setSelectedConversation={setSelectedConversation} sendMessage={sendMessage} markAsSeen={markMessagesAsSeen} showCreateGroup={showCreateGroup} setShowCreateGroup={setShowCreateGroup} startConversation={startConversation} />}
+                {activeTab === 'profile' && <ProfileTab currentUser={currentUser} posts={userPosts} reels={userReels} onLike={handleLike} onComment={handleComment} setShowEditProfile={setShowEditProfile} showEditPost={showEditPost} setShowEditPost={setShowEditPost} updatePost={updatePost} deletePost={deletePost} />}
+              </div>
+
+              <nav className="fixed bottom-0 w-full bg-gradient-to-r from-purple-900 to-black border-t border-purple-800 z-50">
+                <div className="max-w-6xl mx-auto px-4 py-3 flex justify-around">
+                  <button onClick={() => setActiveTab('home')} className={activeTab === 'home' ? 'text-purple-400' : 'text-gray-400'}>
+                    <Home size={28} />
+                  </button>
+                  <button onClick={() => setActiveTab('reels')} className={activeTab === 'reels' ? 'text-purple-400' : 'text-gray-400'}>
+                    <Film size={28} />
+                  </button>
+                  <button onClick={() => setShowCreatePost(true)} className="bg-gradient-to-r from-purple-600 to-pink-600 p-2 rounded-full">
+                    <Plus size={28} />
+                  </button>
+                  <button onClick={() => setActiveTab('search')} className={activeTab === 'search' ? 'text-purple-400' : 'text-gray-400'}>
+                    <Search size={28} />
+                  </button>
+                  <button onClick={() => setActiveTab('messages')} className={activeTab === 'messages' ? 'text-purple-400' : 'text-gray-400'}>
+                    <MessageCircle size={28} />
+                  </button>
+                  <button onClick={() => setActiveTab('profile')} className={activeTab === 'profile' ? 'text-purple-400' : 'text-gray-400'}>
+                    <User size={28} />
+                  </button>
+                </div>
+              </nav>
+
+              {showCreatePost && <CreatePostModal onClose={() => setShowCreatePost(false)} onCreate={handleCreatePost} />}
+              {showNotifications && <NotificationsModal notifications={socialNotifs} onClose={() => setShowNotifications(false)} />}
+              {showDMNotifications && <NotificationsModal notifications={dmNotifs} onClose={() => setShowDMNotifications(false)} />}
+              {showEditProfile && <EditProfileModal currentUser={currentUser} onSave={updateProfile} onClose={() => setShowEditProfile(false)} />}
+            </div>
+          );
+        };
+
+        const AuthModal = ({ mode, setMode, onAuth }) => {
+          const [email, setEmail] = useState('');
+          const [password, setPassword] = useState('');
+          const [username, setUsername] = useState('');
+          const [bio, setBio] = useState('');
+          const [photo, setPhoto] = useState('');
+
+          return (
+            <div className="min-h-screen bg-gradient-to-br from-purple-900 via-black to-pink-900 flex items-center justify-center p-4">
+              <div className="bg-gray-900 p-8 rounded-2xl shadow-2xl w-full max-w-md border border-purple-700">
+                <h2 className="text-3xl font-bold mb-6 text-center bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
+                  {mode === 'login' ? 'Connexion' : 'Inscription'}
+                </h2>
+                <input
+                  type="email"
+                  placeholder="Email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full p-3 mb-4 bg-gray-800 border border-purple-600 rounded-lg text-white"
+                />
+                <input
+                  type="password"
+                  placeholder="Mot de passe"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full p-3 mb-4 bg-gray-800 border border-purple-600 rounded-lg text-white"
+                />
+                {mode === 'signup' && (
+                  <>
+                    <input
+                      type="text"
+                      placeholder="Nom d'utilisateur"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="w-full p-3 mb-4 bg-gray-800 border border-purple-600 rounded-lg text-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Bio (optionnel)"
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value)}
+                      className="w-full p-3 mb-4 bg-gray-800 border border-purple-600 rounded-lg text-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Photo (emoji ou URL)"
+                      value={photo}
+                      onChange={(e) => setPhoto(e.target.value)}
+                      className="w-full p-3 mb-4 bg-gray-800 border border-purple-600 rounded-lg text-white"
+                    />
+                  </>
+                )}
+                <button
+                  onClick={() => onAuth(email, password, username, bio, photo)}
+                  className="w-full bg-gradient-to-r from-purple-600 to-pink-600 p-3 rounded-lg font-semibold hover:from-purple-700 hover:to-pink-700 transition"
+                >
+                  {mode === 'login' ? 'Se connecter' : "S'inscrire"}
+                </button>
+                <button
+                  onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
+                  className="w-full mt-4 text-purple-400 hover:text-purple-300"
+                >
+                  {mode === 'login' ? "Pas de compte ? S'inscrire" : 'Déjà un compte ? Se connecter'}
+                </button>
+              </div>
+            </div>
+          );
+        };
+
+        const CreatePostModal = ({ onClose, onCreate }) => {
+          const [type, setType] = useState('post');
+          const [caption, setCaption] = useState('');
+          const [mediaFiles, setMediaFiles] = useState([]);
+
+          const handleFileChange = (e) => {
+            const files = Array.from(e.target.files).slice(0, 3);
+            const filePromises = files.map(file => {
+              return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve({ type: file.type.startsWith('video') ? 'video' : 'image', url: e.target.result });
+                reader.readAsDataURL(file);
+              });
+            });
+            Promise.all(filePromises).then(setMediaFiles);
+          };
+
+          return (
+            <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 p-4">
+              <div className="bg-gray-900 p-6 rounded-2xl w-full max-w-md border border-purple-700">
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-xl font-bold text-purple-400">Nouvelle publication</h3>
+                  <button onClick={onClose}><X className="text-gray-400" /></button>
+                </div>
+                <div className="flex gap-2 mb-4">
+                  <button onClick={() => setType('post')} className={`flex-1 py-2 rounded-lg ${type === 'post' ? 'bg-purple-600' : 'bg-gray-800'}`}>Post</button>
+                  <button onClick={() => setType('reel')} className={`flex-1 py-2 rounded-lg ${type === 'reel' ? 'bg-purple-600' : 'bg-gray-800'}`}>Reel</button>
+                  <button onClick={() => setType('story')} className={`flex-1 py-2 rounded-lg ${type === 'story' ? 'bg-purple-600' : 'bg-gray-800'}`}>Story</button>
+                </div>
+                <textarea
+                  placeholder="Légende..."
+                  value={caption}
+                  onChange={(e) => setCaption(e.target.value)}
+                  className="w-full p-3 mb-4 bg-gray-800 border border-purple-600 rounded-lg text-white h-24"
+                />
+                <input
+                  type="file"
+                  accept="image/*,video/*"
+                  multiple
+                  onChange={handleFileChange}
+                  className="w-full mb-4 text-gray-400"
+                />
+                <p className="text-sm text-gray-500 mb-4">Jusqu'à 3 fichiers</p>
+                {mediaFiles.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2 mb-4">
+                    {mediaFiles.map((file, idx) => (
+                      <div key={idx} className="aspect-square bg-gray-800 rounded-lg overflow-hidden">
+                        {file.type === 'image' ? (
+                          <img src={file.url} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <video src={file.url} className="w-full h-full object-cover" />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <button
+                  onClick={() => onCreate(type, caption, mediaFiles)}
+                  className="w-full bg-gradient-to-r from-purple-600 to-pink-600 py-3 rounded-lg font-semibold"
+                >
+                  Publier
+                </button>
+              </div>
+            </div>
+          );
+        };
+
+        const PostCard = ({ post, onLike, onComment, currentUser, showEditPost, setShowEditPost, updatePost, deletePost }) => {
+          const [showComments, setShowComments] = useState(false);
+          const [commentText, setCommentText] = useState('');
+          const [replyTo, setReplyTo] = useState(null);
+          const [currentMediaIndex, setCurrentMediaIndex] = useState(0);
+
+          const isLiked = post.likes.includes(currentUser.id);
+          const isOwnPost = post.userId === currentUser.id;
+
+          return (
+            <div className="bg-gray-900 rounded-2xl overflow-hidden mb-6 border border-purple-800">
+              <div className="p-4 flex justify-between items-center">
+                <div className="flex items-center gap-3">
+                  <div className="text-3xl">{post.userPhoto}</div>
+                  <div>
+                    <p className="font-semibold text-purple-300">{post.username}</p>
+                    <p className="text-xs text-gray-500">{new Date(post.timestamp).toLocaleDateString()}</p>
+                  </div>
+                </div>
+                {isOwnPost && (
+                  <button onClick={() => setShowEditPost(post.id)}>
+                    <MoreVertical className="text-gray-400" />
+                  </button>
+                )}
+              </div>
+              
+              {post.media && post.media.length > 0 && (
+                <div className="relative bg-black">
+                  {post.media[currentMediaIndex].type === 'image' ? (
+                    <img src={post.media[currentMediaIndex].url} alt="" className="w-full max-h-96 object-contain" />
+                  ) : (
+                    <video src={post.media[currentMediaIndex].url} controls className="w-full max-h-96 object-contain" />
+                  )}
+                  {post.media.length > 1 && (
+                    <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-2">
+                      {post.media.map((_, idx) => (
+                        <button
+                          key={idx}
+                          onClick={() => setCurrentMediaIndex(idx)}
+                          className={`w-2 h-2 rounded-full ${idx === currentMediaIndex ? 'bg-purple-500' : 'bg-gray-500'}`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              
+              <div className="p-4">
+                <div className="flex gap-4 mb-3">
+                  <button onClick={() => onLike(post.id, post.type)} className="flex items-center gap-2">
+                    <Heart size={24} fill={isLiked ? '#a855f7' : 'none'} className={isLiked ? 'text-purple-500' : 'text-gray-400'} />
+                    <span className="text-sm">{post.likes.length}</span>
+                  </button>
+                  <button onClick={() => setShowComments(!showComments)} className="flex items-center gap-2">
+                    <MessageCircle size={24} className="text-gray-400" />
+                    <span className="text-sm">{post.comments.length}</span>
+                  </button>
+                  <button className="ml-auto">
+                    <Send size={24} className="text-gray-400" />
+                  </button>
+                </div>
+                
+                <p className="text-sm mb-2">
+                  <span className="font-semibold text-purple-300">{post.username}</span> {post.caption}
+                </p>
+                
+                {showComments && (
+                  <div className="mt-4 space-y-3">
+                    {post.comments.map(comment => (
+                      <div key={comment.id} className="bg-gray-800 p-3 rounded-lg">
+                        <div className="flex items-start gap-2">
+                          <span className="text-xl">{comment.userPhoto}</span>
+                          <div className="flex-1">
+                            <p className="text-sm">
+                              <span className="font-semibold text-purple-300">{comment.username}</span> {comment.text}
+                            </p>
+                            <button onClick={() => setReplyTo(comment.id)} className="text-xs text-gray-500 mt-1">Répondre</button>
+                            {comment.replies && comment.replies.map(reply => (
+                              <div key={reply.id} className="ml-6 mt-2 bg-gray-700 p-2 rounded">
+                                <div className="flex items-start gap-2">
+                                  <span className="text-sm">{reply.userPhoto}</span>
+                                  <p className="text-sm">
+                                    <span className="font-semibold text-purple-300">{reply.username}</span> {reply.text}
+                                  </p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder={replyTo ? "Répondre..." : "Commenter..."}
+                        value={commentText}
+                        onChange={(e) => setCommentText(e.target.value)}
+                        className="flex-1 p-2 bg-gray-800 border border-purple-600 rounded-lg text-sm"
+                      />
+                      <button
+                        onClick={() => {
+                          if (commentText.trim()) {
+                            onComment(post.id, commentText, post.type, replyTo);
+                            setCommentText('');
+                            setReplyTo(null);
+                          }
+                        }}
+                        className="bg-purple-600 px-4 rounded-lg"
+                      >
+                        Envoyer
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              
+              {showEditPost === post.id && (
+                <EditPostModal
+                  post={post}
+                  onUpdate={updatePost}
+                  onDelete={deletePost}
+                  onClose={() => setShowEditPost(null)}
+                />
+              )}
+            </div>
+          );
+        };
+
+        const EditPostModal = ({ post, onUpdate, onDelete, onClose }) => {
+          const [newCaption, setNewCaption] = useState(post.caption);
+
+          return (
+            <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 p-4">
+              <div className="bg-gray-900 p-6 rounded-2xl w-full max-w-md border border-purple-700">
+                <h3 className="text-xl font-bold text-purple-400 mb-4">Modifier la publication</h3>
+                <textarea
+                  value={newCaption}
+                  onChange={(e) => setNewCaption(e.target.value)}
+                  className="w-full p-3 mb-4 bg-gray-800 border border-purple-600 rounded-lg text-white h-24"
+                />
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => onUpdate(post.id, newCaption)}
+                    className="flex-1 bg-purple-600 py-2 rounded-lg font-semibold"
+                  >
+                    Sauvegarder
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (confirm('Supprimer cette publication ?')) {
+                        onDelete(post.id);
+                      }
+                    }}
+                    className="flex-1 bg-red-600 py-2 rounded-lg font-semibold"
+                  >
+                    Supprimer
+                  </button>
+                  <button onClick={onClose} className="px-4 bg-gray-700 rounded-lg">
+                    <X />
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        const HomeFeed = ({ posts, onLike, onComment, currentUser, showEditPost, setShowEditPost, updatePost, deletePost }) => (
+          <div className="max-w-2xl mx-auto">
+            <h2 className="text-2xl font-bold mb-6 bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">Fil d'actualité</h2>
+            {posts.length === 0 ? (
+              <p className="text-center text-gray-500">Aucune publication pour le moment</p>
+            ) : (
+              posts.map(post => <PostCard key={post.id} post={post} onLike={onLike} onComment={onComment} currentUser={currentUser} showEditPost={showEditPost} setShowEditPost={setShowEditPost} updatePost={updatePost} deletePost={deletePost} />)
+            )}
+          </div>
+        );
+
+        const ReelsFeed = ({ reels, onLike, onComment, currentUser, showEditPost, setShowEditPost, updatePost, deletePost }) => (
+          <div className="max-w-2xl mx-auto">
+            <h2 className="text-2xl font-bold mb-6 bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">Reels</h2>
+            {reels.length === 0 ? (
+              <p className="text-center text-gray-500">Aucun reel pour le moment</p>
+            ) : (
+              reels.map(reel => <PostCard key={reel.id} post={reel} onLike={onLike} onComment={onComment} currentUser={currentUser} showEditPost={showEditPost} setShowEditPost={setShowEditPost} updatePost={updatePost} deletePost={deletePost} />)
+            )}
+          </div>
+        );
+
+        const SearchTab = ({ users, searchQuery, setSearchQuery, onFollow, currentUser, startConversation }) => (
+          <div className="max-w-2xl mx-auto">
+            <div className="mb-6">
+              <input
+                type="text"
+                placeholder="Rechercher un utilisateur..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full p-4 bg-gray-900 border border-purple-600 rounded-xl text-white"
+              />
+            </div>
+            <div className="space-y-3">
+              {users.map(user => {
+                const isFollowing = currentUser.following.includes(user.id);
+                return (
+                  <div key={user.id} className="bg-gray-900 p-4 rounded-xl border border-purple-800 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="text-3xl">{user.photo}</div>
+                      <div>
+                        <p className="font-semibold text-purple-300">{user.username}</p>
+                        <p className="text-sm text-gray-500">{user.bio}</p>
+                        <p className="text-xs text-gray-600">{user.followers.length} abonnés</p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => onFollow(user.id)}
+                        className={`px-4 py-2 rounded-lg font-semibold ${isFollowing ? 'bg-gray-700' : 'bg-gradient-to-r from-purple-600 to-pink-600'}`}
+                      >
+                        {isFollowing ? 'Abonné' : 'Suivre'}
+                      </button>
+                      <button onClick={() => startConversation([user.id])} className="px-4 py-2 bg-gray-700 rounded-lg">
+                        <MessageCircle size={20} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+
+        const MessagesTab = ({ conversations, currentUser, users, selectedConversation, setSelectedConversation, sendMessage, markAsSeen, showCreateGroup, setShowCreateGroup, startConversation }) => {
+          const [messageText, setMessageText] = useState('');
+
+          useEffect(() => {
+            if (selectedConversation) {
+              markAsSeen(selectedConversation);
+            }
+          }, [selectedConversation]);
+
+          const selectedConv = conversations.find(c => c.id === selectedConversation);
+
+          if (showCreateGroup) {
+            return <CreateGroupModal users={users} currentUser={currentUser} onClose={() => setShowCreateGroup(false)} onCreate={startConversation} />;
+          }
+
+          if (selectedConv) {
+            const otherParticipants = selectedConv.participants.filter(id => id !== currentUser.id);
+            const participants = otherParticipants.map(id => users.find(u => u.id === id)).filter(Boolean);
+            const title = selectedConv.isGroup ? participants.map(p => p.username).join(', ') : participants[0]?.username || 'Conversation';
+
+            return (
+              <div className="max-w-2xl mx-auto h-[calc(100vh-200px)] flex flex-col">
+                <div className="bg-gray-900 p-4 rounded-t-xl border border-purple-800 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <button onClick={() => setSelectedConversation(null)} className="text-purple-400">←</button>
+                    <div>
+                      <p className="font-semibold text-purple-300">{title}</p>
+                      {selectedConv.isGroup && <p className="text-xs text-gray-500">Groupe ({participants.length + 1})</p>}
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="flex-1 bg-gray-900 p-4 overflow-y-auto space-y-3 border-x border-purple-800">
+                  {selectedConv.messages.map(msg => {
+                    const sender = users.find(u => u.id === msg.senderId);
+                    const isOwn = msg.senderId === currentUser.id;
+                    return (
+                      <div key={msg.id} className={`flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
+                        <div className={`max-w-xs ${isOwn ? 'bg-purple-700' : 'bg-gray-800'} p-3 rounded-2xl`}>
+                          {!isOwn && selectedConv.isGroup && (
+                            <p className="text-xs text-purple-300 mb-1">{sender?.username}</p>
+                          )}
+                          <p className="text-sm">{msg.text}</p>
+                          {isOwn && msg.seen && (
+                            <p className="text-xs text-gray-400 mt-1 text-right">Vu</p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                
+                <div className="bg-gray-900 p-4 rounded-b-xl border border-purple-800 flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Message..."
+                    value={messageText}
+                    onChange={(e) => setMessageText(e.target.value)}
+                    onKeyPress={(e) => {
+                      if (e.key === 'Enter' && messageText.trim()) {
+                        sendMessage(selectedConversation, messageText);
+                        setMessageText('');
+                      }
+                    }}
+                    className="flex-1 p-3 bg-gray-800 border border-purple-600 rounded-xl text-white"
+                  />
+                  <button
+                    onClick={() => {
+                      if (messageText.trim()) {
+                        sendMessage(selectedConversation, messageText);
+                        setMessageText('');
+                      }
+                    }}
+                    className="bg-gradient-to-r from-purple-600 to-pink-600 px-6 rounded-xl"
+                  >
+                    <Send size={20} />
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="max-w-2xl mx-auto">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-2xl font-bold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">Messages</h2>
+                <button onClick={() => setShowCreateGroup(true)} className="bg-purple-600 p-2 rounded-full">
+                  <Users size={24} />
+                </button>
+              </div>
+              <div className="space-y-3">
+                {conversations.length === 0 ? (
+                  <p className="text-center text-gray-500">Aucune conversation</p>
+                ) : (
+                  conversations.map(conv => {
+                    const otherParticipants = conv.participants.filter(id => id !== currentUser.id);
+                    const participants = otherParticipants.map(id => users.find(u => u.id === id)).filter(Boolean);
+                    const lastMsg = conv.messages[conv.messages.length - 1];
+                    const unreadCount = conv.messages.filter(m => m.senderId !== currentUser.id && !m.seen).length;
+                    
+                    return (
+                      <button
+                        key={conv.id}
+                        onClick={() => setSelectedConversation(conv.id)}
+                        className="w-full bg-gray-900 p-4 rounded-xl border border-purple-800 flex items-center gap-3 hover:bg-gray-800"
+                      >
+                        <div className="flex -space-x-2">
+                          {participants.slice(0, 2).map((p, i) => (
+                            <div key={i} className="text-2xl bg-gray-800 rounded-full p-1">{p.photo}</div>
+                          ))}
+                        </div>
+                        <div className="flex-1 text-left">
+                          <p className="font-semibold text-purple-300">
+                            {conv.isGroup ? participants.map(p => p.username).join(', ') : participants[0]?.username}
+                          </p>
+                          {lastMsg && <p className="text-sm text-gray-500 truncate">{lastMsg.text}</p>}
+                        </div>
+                        {unreadCount > 0 && (
+                          <span className="bg-purple-600 text-white text-xs rounded-full w-6 h-6 flex items-center justify-center">{unreadCount}</span>
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          );
+        };
+
+        const CreateGroupModal = ({ users, currentUser, onClose, onCreate }) => {
+          const [selectedUsers, setSelectedUsers] = useState([]);
+
+          const toggleUser = (userId) => {
+            if (selectedUsers.includes(userId)) {
+              setSelectedUsers(selectedUsers.filter(id => id !== userId));
+            } else if (selectedUsers.length < 2) {
+              setSelectedUsers([...selectedUsers, userId]);
+            }
+          };
+
+          return (
+            <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 p-4">
+              <div className="bg-gray-900 p-6 rounded-2xl w-full max-w-md border border-purple-700 max-h-[80vh] overflow-y-auto">
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-xl font-bold text-purple-400">Nouveau groupe</h3>
+                  <button onClick={onClose}><X className="text-gray-400" /></button>
+                </div>
+                <p className="text-sm text-gray-500 mb-4">Sélectionnez jusqu'à 2 personnes (max 3 au total)</p>
+                <div className="space-y-2 mb-4">
+                  {users.filter(u => u.id !== currentUser.id).map(user => (
+                    <button
+                      key={user.id}
+                      onClick={() => toggleUser(user.id)}
+                      className={`w-full p-3 rounded-lg flex items-center gap-3 ${selectedUsers.includes(user.id) ? 'bg-purple-700' : 'bg-gray-800'}`}
+                      disabled={!selectedUsers.includes(user.id) && selectedUsers.length >= 2}
+                    >
+                      <div className="text-2xl">{user.photo}</div>
+                      <p className="font-semibold">{user.username}</p>
+                    </button>
+                  ))}
+                </div>
+                <button
+                  onClick={() => {
+                    if (selectedUsers.length > 0) {
+                      onCreate(selectedUsers);
+                      onClose();
+                    }
+                  }}
+                  disabled={selectedUsers.length === 0}
+                  className="w-full bg-gradient-to-r from-purple-600 to-pink-600 py-3 rounded-lg font-semibold disabled:opacity-50"
+                >
+                  Créer ({selectedUsers.length} sélectionné{selectedUsers.length > 1 ? 's' : ''})
+                </button>
+              </div>
+            </div>
+          );
+        };
+
+        const ProfileTab = ({ currentUser, posts, reels, onLike, onComment, setShowEditProfile, showEditPost, setShowEditPost, updatePost, deletePost }) => {
+          const [activeProfileTab, setActiveProfileTab] = useState('posts');
+
+          return (
+            <div className="max-w-2xl mx-auto">
+              <div className="bg-gray-900 p-6 rounded-2xl border border-purple-800 mb-6">
+                <div className="flex items-start gap-4 mb-4">
+                  <div className="text-5xl">{currentUser.photo}</div>
+                  <div className="flex-1">
+                    <h2 className="text-2xl font-bold text-purple-300 mb-2">{currentUser.username}</h2>
+                    <p className="text-gray-400 mb-3">{currentUser.bio}</p>
+                    <div className="flex gap-6 text-sm">
+                      <div><span className="font-bold">{posts.length + reels.length}</span> publications</div>
+                      <div><span className="font-bold">{currentUser.followers.length}</span> abonnés</div>
+                      <div><span className="font-bold">{currentUser.following.length}</span> abonnements</div>
+                    </div>
+                  </div>
+                </div>
+                <button onClick={() => setShowEditProfile(true)} className="w-full bg-gradient-to-r from-purple-600 to-pink-600 py-2 rounded-lg font-semibold flex items-center justify-center gap-2">
+                  <Edit2 size={18} /> Modifier le profil
+                </button>
+              </div>
+              <div className="flex gap-2 mb-6 border-b border-purple-800">
+                <button onClick={() => setActiveProfileTab('posts')} className={`flex-1 py-3 ${activeProfileTab === 'posts' ? 'border-b-2 border-purple-500 text-purple-400' : 'text-gray-500'}`}>
+                  Posts ({posts.length})
+                </button>
+                <button onClick={() => setActiveProfileTab('reels')} className={`flex-1 py-3 ${activeProfileTab === 'reels' ? 'border-b-2 border-purple-500 text-purple-400' : 'text-gray-500'}`}>
+                  Reels ({reels.length})
+                </button>
+              </div>
+              {activeProfileTab === 'posts' && (
+                <div>
+                  {posts.length === 0 ? (
+                    <p className="text-center text-gray-500">Aucune publication</p>
+                  ) : (
+                    posts.map(post => <PostCard key={post.id} post={post} onLike={onLike} onComment={onComment} currentUser={currentUser} showEditPost={showEditPost} setShowEditPost={setShowEditPost} updatePost={updatePost} deletePost={deletePost} />)
+                  )}
+                </div>
+              )}
+              {activeProfileTab === 'reels' && (
+                <div>
+                  {reels.length === 0 ? (
+                    <p className="text-center text-gray-500">Aucun reel</p>
+                  ) : (
+                    reels.map(reel => <PostCard key={reel.id} post={reel} onLike={onLike} onComment={onComment} currentUser={currentUser} showEditPost={showEditPost} setShowEditPost={setShowEditPost} updatePost={updatePost} deletePost={deletePost} />)
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        const EditProfileModal = ({ currentUser, onSave, onClose }) => {
+          const [bio, setBio] = useState(currentUser.bio);
+          const [photo, setPhoto] = useState(currentUser.photo);
+
+          return (
+            <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 p-4">
+              <div className="bg-gray-900 p-6 rounded-2xl w-full max-w-md border border-purple-700">
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-xl font-bold text-purple-400">Modifier le profil</h3>
+                  <button onClick={onClose}><X className="text-gray-400" /></button>
+                </div>
+                <div className="mb-4">
+                  <label className="block text-sm text-gray-400 mb-2">Photo de profil (emoji ou URL)</label>
+                  <input type="text" value={photo} onChange={(e) => setPhoto(e.target.value)} className="w-full p-3 bg-gray-800 border border-purple-600 rounded-lg text-white" />
+                  <div className="mt-2 text-center text-4xl">{photo}</div>
+                </div>
+                <div className="mb-4">
+                  <label className="block text-sm text-gray-400 mb-2">Bio</label>
+                  <textarea value={bio} onChange={(e) => setBio(e.target.value)} className="w-full p-3 bg-gray-800 border border-purple-600 rounded-lg text-white h-24" />
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => onSave(bio, photo)} className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 py-3 rounded-lg font-semibold">
+                    Sauvegarder
+                  </button>
+                  <button onClick={onClose} className="px-4 bg-gray-700 rounded-lg">Annuler</button>
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        const NotificationsModal = ({ notifications, onClose }) => (
+          <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 p-4">
+            <div className="bg-gray-900 p-6 rounded-2xl w-full max-w-md border border-purple-700 max-h-[80vh] overflow-y-auto">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-xl font-bold text-purple-400">Notifications</h3>
+                <button onClick={onClose}><X className="text-gray-400" /></button>
+              </div>
+              {notifications.length === 0 ? (
+                <p className="text-center text-gray-500">Aucune notification</p>
+              ) : (
+                <div className="space-y-3">
+                  {notifications.map(notif => (
+                    <div key={notif.id} className="bg-gray-800 p-3 rounded-lg">
+                      <p className="text-sm">{notif.message}</p>
+                      <p className="text-xs text-gray-500 mt-1">{new Date(notif.timestamp).toLocaleString()}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<SocialApp />);
+    </script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.1/umd/lucide.min.js"></script>
+</body>
+</html>
